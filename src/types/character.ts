@@ -20,6 +20,9 @@ export interface DdbCharacter {
   spells: DdbSpellsContainer;
   // Spells known/prepared through a class. DDB returns these here, not in spells.class.
   classSpells?: Array<{ characterClassId: number; spells: DdbSpell[] | null }> | null;
+  // Subclass spells that are always prepared (e.g. Circle of the Moon Spells). Not part of the
+  // DDB character payload: filled in by withSubclassSpells() from the always-prepared endpoint.
+  subclassSpells?: DdbSpell[];
   inventory: DdbInventoryItem[];
   deathSaves: DdbDeathSaves;
   traits: DdbTraits;
@@ -56,7 +59,7 @@ export interface DdbRace {
 export interface DdbClass {
   id: number;
   definition: { id: number; name: string; canCastSpells?: boolean; spellRules?: DdbSpellRules | null };
-  subclassDefinition: { name: string; canCastSpells?: boolean; classFeatures: DdbClassFeature[] } | null;
+  subclassDefinition: { id?: number; name: string; canCastSpells?: boolean; classFeatures: DdbClassFeature[] } | null;
   level: number;
   isStartingClass: boolean;
   classFeatures: DdbClassFeature[];

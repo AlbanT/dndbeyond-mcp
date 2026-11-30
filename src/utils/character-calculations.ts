@@ -19,7 +19,24 @@ export function getAllSpells(char: DdbCharacter): DdbSpell[] {
     ...(char.spells?.background ?? []),
     ...(char.spells?.item ?? []),
     ...(char.spells?.feat ?? []),
+    ...(char.subclassSpells ?? []),
   ];
+}
+
+/**
+ * Spells the character can cast right now, deduplicated by name: cantrips (DDB never flags
+ * those as prepared), prepared and always-prepared spells, and feat spells (e.g. Magic
+ * Initiate, which DDB doesn't flag either).
+ */
+export function getUsableSpells(char: DdbCharacter): DdbSpell[] {
+  const featSpells = new Set(char.spells?.feat ?? []);
+  const byName = new Map<string, DdbSpell>();
+  for (const spell of getAllSpells(char)) {
+    const usable =
+      spell.definition.level === 0 || spell.prepared || spell.alwaysPrepared || featSpells.has(spell);
+    if (usable && !byName.has(spell.definition.name)) byName.set(spell.definition.name, spell);
+  }
+  return [...byName.values()];
 }
 
 export const ABILITY_NAMES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];

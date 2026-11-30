@@ -13,7 +13,8 @@ import type {
 } from "../types/character.js";
 import type { DdbCampaign, DdbCampaignCharacter2 } from "../types/api.js";
 import { fuzzyMatch, levenshteinDistance } from "../utils/fuzzy-match.js";
-import { ABILITY_NAMES, ABILITY_SUBTYPE_MAP, calculateAbilityModifier, sumModifierBonuses, computeFinalAbilityScore, computeLevel, calculateMaxHp, calculateCurrentHp, calculateAc, computeSpellSlots, getAllSpells } from "../utils/character-calculations.js";
+import { ABILITY_NAMES, ABILITY_SUBTYPE_MAP, calculateAbilityModifier, sumModifierBonuses, computeFinalAbilityScore, computeLevel, calculateMaxHp, calculateCurrentHp, calculateAc, computeSpellSlots, getAllSpells, getUsableSpells } from "../utils/character-calculations.js";
+import { withSubclassSpells } from "../utils/subclass-spells.js";
 
 interface GetCharacterParams {
   characterId?: number;
@@ -56,11 +57,9 @@ function formatHp(char: DdbCharacter): string {
 }
 
 function formatSpells(char: DdbCharacter): string {
-  const allSpells = getAllSpells(char);
+  const prepared = getUsableSpells(char);
+  if (prepared.length === 0) return StringUtils.EMPTY;
 
-  if (allSpells.length === 0) return StringUtils.EMPTY;
-
-  const prepared = allSpells.filter((s) => s.prepared || s.alwaysPrepared);
   const preparedByLevel = prepared.reduce((acc, spell) => {
     const level = spell.definition.level;
     if (!acc[level]) acc[level] = [];
@@ -798,8 +797,7 @@ function formatCharacterFull(char: DdbCharacter): string {
   const definitionSections: string[] = [];
 
   // Spells
-  const allSpells = getAllSpells(char);
-  const preparedSpells = allSpells.filter((s) => s.prepared || s.alwaysPrepared);
+  const preparedSpells = getUsableSpells(char);
   if (preparedSpells.length > 0) {
     const spellDefs = preparedSpells
       .sort((a, b) => a.definition.level - b.definition.level || a.definition.name.localeCompare(b.definition.name))
@@ -962,11 +960,11 @@ export async function getCharacter(
     return { content: [{ type: "text", text: idOrError }] };
   }
 
-  const character = await client.get<DdbCharacter>(
+  const character = await withSubclassSpells(client, await client.get<DdbCharacter>(
     ENDPOINTS.character.get(idOrError),
     `character:${idOrError}`,
     60_000
-  );
+  ));
 
   const detail = params.detail ?? "sheet";
   let text: string;
@@ -1066,11 +1064,11 @@ export async function getDefinition(
     return { content: [{ type: "text", text: idOrError }] };
   }
 
-  const character = await client.get<DdbCharacter>(
+  const character = await withSubclassSpells(client, await client.get<DdbCharacter>(
     ENDPOINTS.character.get(idOrError),
     `character:${idOrError}`,
     60_000
-  );
+  ));
 
   const results = searchDefinitions(character, params.name);
 
@@ -1549,11 +1547,11 @@ export async function castSpell(
   }
 
   try {
-    const character = await client.get<DdbCharacter>(
+    const character = await withSubclassSpells(client, await client.get<DdbCharacter>(
       ENDPOINTS.character.get(params.characterId),
       `character:${params.characterId}`,
       60_000
-    );
+    ));
 
     // Find the spell in character's spell lists
     const allSpells = getAllSpells(character);
