@@ -15,11 +15,10 @@ export const ENDPOINTS = {
       short: (characterId: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/rest/short?characterId=${characterId}`,
       long: (characterId: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/rest/long?characterId=${characterId}`,
     },
-    // Deprecated v5 endpoints (return 404, kept for reference)
-    updateSpellSlots: (id: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/${id}/spell/slots`,
-    updateDeathSaves: (id: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/${id}/life/death-saves`,
-    updateCurrency: (id: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/${id}/inventory/currency`,
-    updatePactMagic: (id: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/${id}/spell/pact-magic`,
+    updateSpellSlots: () => `${DDB_CHARACTER_SERVICE}/character/v5/spell/slots`,
+    updatePactMagic: () => `${DDB_CHARACTER_SERVICE}/character/v5/spell/pact-magic`,
+    updateDeathSaves: () => `${DDB_CHARACTER_SERVICE}/character/v5/life/death-saves`,
+    updateCurrency: () => `${DDB_CHARACTER_SERVICE}/character/v5/inventory/currency`,
     builder: {
       standardBuild: () => `${DDB_CHARACTER_SERVICE}/character/v5/builder/standard-build`,
       quickBuild: () => `${DDB_CHARACTER_SERVICE}/character/v5/builder/quick-build`,

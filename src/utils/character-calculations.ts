@@ -151,3 +151,96 @@ export function calculateAc(char: DdbCharacter): number {
 
   return finalAc;
 }
+
+// ---------------------------------------------------------------------------
+// Spell slots
+// ---------------------------------------------------------------------------
+// D&D Beyond's API returns spellSlots/pactMagic with `used` counts but always
+// `available: 0` — the web app derives the real totals from class spellRules.
+
+/** PHB multiclass spellcaster table, indexed by caster level (0-20). */
+const MULTICLASS_SPELL_SLOTS: number[][] = [
+  [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [2, 0, 0, 0, 0, 0, 0, 0, 0],
+  [3, 0, 0, 0, 0, 0, 0, 0, 0],
+  [4, 2, 0, 0, 0, 0, 0, 0, 0],
+  [4, 3, 0, 0, 0, 0, 0, 0, 0],
+  [4, 3, 2, 0, 0, 0, 0, 0, 0],
+  [4, 3, 3, 0, 0, 0, 0, 0, 0],
+  [4, 3, 3, 1, 0, 0, 0, 0, 0],
+  [4, 3, 3, 2, 0, 0, 0, 0, 0],
+  [4, 3, 3, 3, 1, 0, 0, 0, 0],
+  [4, 3, 3, 3, 2, 0, 0, 0, 0],
+  [4, 3, 3, 3, 2, 1, 0, 0, 0],
+  [4, 3, 3, 3, 2, 1, 0, 0, 0],
+  [4, 3, 3, 3, 2, 1, 1, 0, 0],
+  [4, 3, 3, 3, 2, 1, 1, 0, 0],
+  [4, 3, 3, 3, 2, 1, 1, 1, 0],
+  [4, 3, 3, 3, 2, 1, 1, 1, 0],
+  [4, 3, 3, 3, 2, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 2, 1, 1],
+];
+
+export interface SlotState {
+  level: number;
+  used: number;
+  available: number;
+}
+
+export interface ComputedSpellSlots {
+  /** Regular spell slots with available > 0, ascending by level. */
+  spellSlots: SlotState[];
+  /** Warlock pact slots, or null when the character has none. */
+  pactMagic: SlotState | null;
+}
+
+function isWarlock(cls: DdbCharacter["classes"][number]): boolean {
+  return cls.definition.name === "Warlock";
+}
+
+function isCaster(cls: DdbCharacter["classes"][number]): boolean {
+  return Boolean(cls.definition.canCastSpells || cls.subclassDefinition?.canCastSpells);
+}
+
+export function computeSpellSlots(char: DdbCharacter): ComputedSpellSlots {
+  const casters = char.classes.filter((c) => isCaster(c) && c.definition.spellRules);
+  const regular = casters.filter((c) => !isWarlock(c));
+
+  let table: number[] = [];
+  if (regular.length === 1) {
+    const cls = regular[0];
+    table = cls.definition.spellRules!.levelSpellSlots[cls.level] ?? [];
+  } else if (regular.length > 1) {
+    const casterLevel = regular.reduce((sum, cls) => {
+      const rules = cls.definition.spellRules!;
+      const divisor = rules.multiClassSpellSlotDivisor || 1;
+      const round = rules.multiClassSpellSlotRounding === 2 ? Math.ceil : Math.floor;
+      return sum + round(cls.level / divisor);
+    }, 0);
+    table = MULTICLASS_SPELL_SLOTS[Math.min(casterLevel, 20)];
+  }
+
+  const usedAt = (list: Array<{ level: number; used: number }> | null | undefined, level: number) =>
+    list?.find((s) => s.level === level)?.used ?? 0;
+
+  const spellSlots: SlotState[] = [];
+  table.forEach((available, i) => {
+    if (available > 0) {
+      spellSlots.push({ level: i + 1, used: usedAt(char.spellSlots, i + 1), available });
+    }
+  });
+
+  let pactMagic: SlotState | null = null;
+  const warlock = casters.find(isWarlock);
+  if (warlock) {
+    const row = warlock.definition.spellRules!.levelSpellSlots[warlock.level] ?? [];
+    const idx = row.findIndex((n) => n > 0);
+    if (idx >= 0) {
+      pactMagic = { level: idx + 1, used: usedAt(char.pactMagic, idx + 1), available: row[idx] };
+    }
+  }
+
+  return { spellSlots, pactMagic };
+}

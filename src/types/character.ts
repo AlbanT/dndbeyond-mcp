@@ -29,11 +29,13 @@ export interface DdbCharacter {
   feats: DdbFeat[];
   notes: DdbNotes;
   level?: number;
-  pactMagic?: {
+  // DDB returns one entry per pact slot level; `available` is always 0 —
+  // the real count is derived from class spellRules (see computeSpellSlots).
+  pactMagic?: Array<{
     level: number;
     used: number;
     available: number;
-  } | null;
+  }> | null;
   spellSlots?: Array<{
     level: number;
     used: number;
@@ -51,11 +53,19 @@ export interface DdbRace {
 
 export interface DdbClass {
   id: number;
-  definition: { id: number; name: string };
-  subclassDefinition: { name: string; classFeatures: DdbClassFeature[] } | null;
+  definition: { id: number; name: string; canCastSpells?: boolean; spellRules?: DdbSpellRules | null };
+  subclassDefinition: { name: string; canCastSpells?: boolean; classFeatures: DdbClassFeature[] } | null;
   level: number;
   isStartingClass: boolean;
   classFeatures: DdbClassFeature[];
+}
+
+export interface DdbSpellRules {
+  multiClassSpellSlotDivisor: number;
+  /** 1 = round down, 2 = round up */
+  multiClassSpellSlotRounding: number;
+  /** Indexed by class level; each entry lists slot counts for spell levels 1-9. */
+  levelSpellSlots: number[][];
 }
 
 export interface DdbBackground {
