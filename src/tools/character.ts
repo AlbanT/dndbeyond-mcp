@@ -536,7 +536,7 @@ function formatNotes(char: DdbCharacter): string {
 function formatCharacterSheet(char: DdbCharacter): string {
   const sections = [
     `=== ${char.name} ===`,
-    `Race: ${char.race.fullName}`,
+    `Race: ${(char.race?.fullName ?? "No race")}`,
     `Class: ${formatClasses(char)}`,
     `Level: ${computeLevel(char)} (Proficiency Bonus: +${calculateProficiencyBonus(computeLevel(char))})`,
     `Background: ${char.background?.definition?.name ?? "None"}`,
@@ -778,8 +778,8 @@ function searchDefinitions(char: DdbCharacter, query: string): DefinitionResult[
       results.push({
         type: "Racial Trait",
         name: trait.definition.name,
-        source: char.race.fullName,
-        text: formatRacialTraitDefinition(trait, char.race.fullName),
+        source: (char.race?.fullName ?? "No race"),
+        text: formatRacialTraitDefinition(trait, (char.race?.fullName ?? "No race")),
       });
     }
   }
@@ -868,7 +868,7 @@ function formatCharacterFull(char: DdbCharacter): string {
   // Racial traits
   const traits = char.race.racialTraits ?? [];
   if (traits.length > 0) {
-    const traitDefs = traits.map((t) => formatRacialTraitDefinition(t, char.race.fullName));
+    const traitDefs = traits.map((t) => formatRacialTraitDefinition(t, (char.race?.fullName ?? "No race")));
     definitionSections.push(`\n=== Racial Trait Definitions ===\n\n${traitDefs.join("\n\n---\n\n")}`);
   }
 
@@ -897,7 +897,7 @@ function formatCharacterFull(char: DdbCharacter): string {
 function formatCharacter(char: DdbCharacter): string {
   const sections = [
     `Name: ${char.name}`,
-    `Race: ${char.race.fullName}`,
+    `Race: ${(char.race?.fullName ?? "No race")}`,
     `Class: ${formatClasses(char)}`,
     `Level: ${computeLevel(char)}`,
     `HP: ${formatHp(char)}`,
@@ -1051,7 +1051,7 @@ export async function listCharacters(
       );
       return {
         name: details.name,
-        race: details.race.fullName,
+        race: (details.race?.fullName ?? "No race"),
         classes: formatClasses(details),
         level: computeLevel(details),
         campaign: char.campaignName,
