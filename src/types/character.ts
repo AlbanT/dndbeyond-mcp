@@ -18,6 +18,8 @@ export interface DdbCharacter {
   lifestyleId: number;
   currencies: DdbCurrencies;
   spells: DdbSpellsContainer;
+  // Spells known/prepared through a class. DDB returns these here, not in spells.class.
+  classSpells?: Array<{ characterClassId: number; spells: DdbSpell[] | null }> | null;
   inventory: DdbInventoryItem[];
   deathSaves: DdbDeathSaves;
   traits: DdbTraits;

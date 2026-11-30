@@ -187,7 +187,7 @@ describe("updateSpellSlots", () => {
 
     expect(mockClient.put).toHaveBeenCalledWith(
       "https://character-service.dndbeyond.com/character/v5/spell/slots",
-      { characterId: 123, level: 3, used: 2 },
+      { characterId: 123, level3: 2 },
       ["character:123"]
     );
     expect(result.content[0].text).toContain("Updated level 3 spell slots to 2/2 used");

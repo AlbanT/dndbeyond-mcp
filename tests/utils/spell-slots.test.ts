@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeSpellSlots } from "../../src/utils/character-calculations.js";
+import { computeSpellSlots, getAllSpells } from "../../src/utils/character-calculations.js";
 import type { DdbCharacter } from "../../src/types/character.js";
 
 // Slot tables as DDB reports them in definition.spellRules.levelSpellSlots
@@ -83,5 +83,17 @@ describe("computeSpellSlots", () => {
 
     expect(result.pactMagic).toEqual({ level: 1, used: 0, available: 2 });
     expect(result.spellSlots.map((s) => s.available)).toEqual([4, 2]);
+  });
+});
+
+describe("getAllSpells", () => {
+  it("includes class spells from classSpells alongside the other sources", () => {
+    const spell = (name: string) => ({ definition: { name, level: 1 } });
+    const c = {
+      classSpells: [{ characterClassId: 1, spells: [spell("Entangle"), spell("Goodberry")] }, { characterClassId: 2, spells: null }],
+      spells: { class: [], race: [spell("Misty Step")], background: null, item: [], feat: [] },
+    } as unknown as DdbCharacter;
+
+    expect(getAllSpells(c).map((s) => s.definition.name)).toEqual(["Entangle", "Goodberry", "Misty Step"]);
   });
 });

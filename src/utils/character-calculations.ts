@@ -7,7 +7,20 @@ import type {
   DdbCharacter,
   DdbAbilityScore,
   DdbModifier,
+  DdbSpell,
 } from "../types/character.js";
+
+/** Every spell on the character: class spells plus race/background/item/feat spells. */
+export function getAllSpells(char: DdbCharacter): DdbSpell[] {
+  return [
+    ...(char.classSpells ?? []).flatMap((cs) => cs.spells ?? []),
+    ...(char.spells?.class ?? []),
+    ...(char.spells?.race ?? []),
+    ...(char.spells?.background ?? []),
+    ...(char.spells?.item ?? []),
+    ...(char.spells?.feat ?? []),
+  ];
+}
 
 export const ABILITY_NAMES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 

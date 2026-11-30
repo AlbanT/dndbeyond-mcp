@@ -13,7 +13,7 @@ import type {
 } from "../types/character.js";
 import type { DdbCampaign, DdbCampaignCharacter2 } from "../types/api.js";
 import { fuzzyMatch, levenshteinDistance } from "../utils/fuzzy-match.js";
-import { ABILITY_NAMES, ABILITY_SUBTYPE_MAP, calculateAbilityModifier, sumModifierBonuses, computeFinalAbilityScore, computeLevel, calculateMaxHp, calculateCurrentHp, calculateAc, computeSpellSlots } from "../utils/character-calculations.js";
+import { ABILITY_NAMES, ABILITY_SUBTYPE_MAP, calculateAbilityModifier, sumModifierBonuses, computeFinalAbilityScore, computeLevel, calculateMaxHp, calculateCurrentHp, calculateAc, computeSpellSlots, getAllSpells } from "../utils/character-calculations.js";
 
 interface GetCharacterParams {
   characterId?: number;
@@ -93,16 +93,6 @@ function formatInventory(char: DdbCharacter): string {
 // ============================================================================
 // UTILITY FUNCTIONS
 // ============================================================================
-
-function getAllSpells(char: DdbCharacter): DdbSpell[] {
-  return [
-    ...(char.spells.class ?? []),
-    ...(char.spells.race ?? []),
-    ...(char.spells.background ?? []),
-    ...(char.spells.item ?? []),
-    ...(char.spells.feat ?? []),
-  ];
-}
 
 function stripHtml(s: string | null | undefined): string {
   if (!s) return StringUtils.EMPTY;
@@ -1283,7 +1273,7 @@ export async function updateSpellSlots(
 
   await client.put(
     ENDPOINTS.character.updateSpellSlots(),
-    { characterId: params.characterId, level: params.level, used: params.used },
+    { characterId: params.characterId, [`level${params.level}`]: params.used },
     [`character:${params.characterId}`]
   );
 
@@ -1483,7 +1473,7 @@ export async function updatePactMagic(
 
   await client.put(
     ENDPOINTS.character.updatePactMagic(),
-    { characterId: params.characterId, level: pact.level, used: params.used },
+    { characterId: params.characterId, [`level${pact.level}`]: params.used },
     [`character:${params.characterId}`]
   );
 
@@ -1606,7 +1596,7 @@ export async function castSpell(
       const newUsed = pact.used + 1;
       await client.put(
         ENDPOINTS.character.updatePactMagic(),
-        { characterId: params.characterId, level: pact.level, used: newUsed },
+        { characterId: params.characterId, [`level${pact.level}`]: newUsed },
         [`character:${params.characterId}`]
       );
       return {
@@ -1628,7 +1618,7 @@ export async function castSpell(
       }
       await client.put(
         ENDPOINTS.character.updateSpellSlots(),
-        { characterId: params.characterId, level: spellLevel, used: newUsed },
+        { characterId: params.characterId, [`level${spellLevel}`]: newUsed },
         [`character:${params.characterId}`]
       );
       return {

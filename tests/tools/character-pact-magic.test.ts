@@ -54,7 +54,7 @@ describe("updatePactMagic", () => {
 
     expect(mockClient.put).toHaveBeenCalledWith(
       "https://character-service.dndbeyond.com/character/v5/spell/pact-magic",
-      { characterId: 123, level: 3, used: 2 },
+      { characterId: 123, level3: 2 },
       ["character:123"]
     );
 
@@ -94,7 +94,7 @@ describe("updatePactMagic", () => {
 
     expect(mockClient.put).toHaveBeenCalledWith(
       "https://character-service.dndbeyond.com/character/v5/spell/pact-magic",
-      { characterId: 123, level: 3, used: 0 },
+      { characterId: 123, level3: 0 },
       ["character:123"]
     );
   });
