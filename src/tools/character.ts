@@ -942,22 +942,32 @@ export async function listCharacters(
   };
 }
 
-/** One list line. The user's own characters come with a summary; others need their sheet. */
+/**
+ * One list line. The user's own characters come with a summary; others need their sheet,
+ * which can be off limits (another player's private character): such a character keeps its
+ * line without details instead of failing the whole list.
+ */
 export async function formatRosterLine(client: DdbClient, entry: RosterEntry): Promise<string> {
+  const campaign = entry.campaignName ?? "No campaign";
   let summary = entry.summary;
   if (!summary) {
-    const details = await client.get<DdbCharacter>(
-      ENDPOINTS.character.get(entry.id),
-      `character:${entry.id}`,
-      60_000
-    );
+    let details: DdbCharacter;
+    try {
+      details = await client.get<DdbCharacter>(
+        ENDPOINTS.character.get(entry.id),
+        `character:${entry.id}`,
+        60_000
+      );
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+      return `ID: ${entry.id} | ${entry.name} - details not accessible (HTTP ${error.statusCode}) - ${campaign}`;
+    }
     summary = {
       level: computeLevel(details),
       race: details.race?.fullName ?? "No race",
       classes: formatClasses(details) || "No class",
     };
   }
-  const campaign = entry.campaignName ?? "No campaign";
   return `ID: ${entry.id} | ${entry.name} - ${summary.race} ${summary.classes} (Level ${summary.level}) - ${campaign}`;
 }
 

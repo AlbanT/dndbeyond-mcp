@@ -23,7 +23,7 @@ const campaignCharacters = [
 ];
 
 /** Answers client.get by URL, so the tests don't depend on call order. */
-function clientWith(routes: { userList?: unknown; userListError?: Error }): DdbClient {
+function clientWith(routes: { userList?: unknown; userListError?: Error; sheetError?: Error }): DdbClient {
   const get = vi.fn(async (url: string) => {
     if (url.includes("/characters/list")) {
       if (routes.userListError) throw routes.userListError;
@@ -32,6 +32,7 @@ function clientWith(routes: { userList?: unknown; userListError?: Error }): DdbC
     if (url.includes("/campaign/") && url.includes("characters")) return campaignCharacters;
     if (url.includes("campaign")) return campaigns;
     if (url.includes("/character/v5/character/3")) {
+      if (routes.sheetError) throw routes.sheetError;
       return { name: "Other Player's Hero", race: { fullName: "Human" }, classes: [{ definition: { name: "Fighter" }, subclassDefinition: null, level: 4, isStartingClass: true }] };
     }
     throw new Error(`unexpected url ${url}`);
@@ -77,6 +78,14 @@ describe("getCharacterRoster", () => {
     expect(text).toContain("ID: 3 | Other Player's Hero - Human Fighter 4 (Level 4) - Kids");
     const sheetFetches = vi.mocked(client.get).mock.calls.filter(([url]) => String(url).includes("/character/v5/character/"));
     expect(sheetFetches).toHaveLength(1);
+  });
+
+  it("keeps listing when another player's sheet is off limits", async () => {
+    const client = clientWith({ userList, sheetError: new HttpError("Forbidden", 403) });
+    const text = (await listCharacters(client)).content[0].text;
+
+    expect(text).toContain("ID: 1 | Gaelach Starlight");
+    expect(text).toContain("ID: 3 | Other Player's Hero - details not accessible (HTTP 403) - Kids");
   });
 });
 
