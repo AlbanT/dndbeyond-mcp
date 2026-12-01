@@ -157,6 +157,8 @@ export interface DdbInventoryItem {
     cost: number | null;
     isHomebrew: boolean;
     armorClass?: number | null;
+    /** 1 = light, 2 = medium, 3 = heavy, 4 = shield. More reliable than `type`, which DDB often leaves empty. */
+    armorTypeId?: number | null;
     filterType?: string;
   };
   equipped: boolean;
@@ -198,6 +200,8 @@ export interface DdbModifier {
   type: string;
   subType: string;
   value: number | null;
+  /** Ability (1-6) whose modifier is the value, e.g. CON for Barbarian Unarmored Defense. */
+  statId?: number | null;
   friendlyTypeName: string;
   friendlySubtypeName: string;
   componentId: number;

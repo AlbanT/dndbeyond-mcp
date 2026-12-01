@@ -108,14 +108,23 @@ export function computeFinalAbilityScore(
 }
 
 export function computeLevel(char: DdbCharacter): number {
-  return char.classes.reduce((sum, cls) => sum + cls.level, 0);
+  return (char.classes ?? []).reduce((sum, cls) => sum + cls.level, 0);
 }
 
 export function calculateMaxHp(char: DdbCharacter): number {
-  const base = char.baseHitPoints;
-  const bonus = char.bonusHitPoints ?? 0;
-  const override = char.overrideHitPoints;
-  return override ?? (base + bonus);
+  if (char.overrideHitPoints != null) return char.overrideHitPoints;
+  // baseHitPoints holds the hit dice rolls only. DDB adds the CON modifier and any
+  // per-level bonus (Tough, Dwarven Toughness) once per character level on top.
+  const perLevel = abilityModifier(char, 3) + sumModifierBonuses(char.modifiers ?? {}, "hit-points-per-level");
+  return (char.baseHitPoints ?? 0) + (char.bonusHitPoints ?? 0) + perLevel * computeLevel(char);
+}
+
+/** Final ability modifier for stat id 1-6, including racial, feat and item bonuses. */
+function abilityModifier(char: DdbCharacter, statId: number): number {
+  const score = computeFinalAbilityScore(
+    char.stats ?? [], char.bonusStats ?? [], char.overrideStats ?? [], char.modifiers ?? {}, statId,
+  );
+  return Math.floor((score - 10) / 2);
 }
 
 export function calculateCurrentHp(char: DdbCharacter): number {
@@ -124,62 +133,46 @@ export function calculateCurrentHp(char: DdbCharacter): number {
 }
 
 export function calculateAc(char: DdbCharacter): number {
-  const dexMod = Math.floor((computeFinalAbilityScore(char.stats, char.bonusStats, char.overrideStats, char.modifiers, 2) - 10) / 2);
-  const conMod = Math.floor((computeFinalAbilityScore(char.stats, char.bonusStats, char.overrideStats, char.modifiers, 3) - 10) / 2);
-  const wisMod = Math.floor((computeFinalAbilityScore(char.stats, char.bonusStats, char.overrideStats, char.modifiers, 5) - 10) / 2);
+  const dexMod = abilityModifier(char, 2);
 
   // Find equipped armor and shields
   let baseAc = 10;
   let armorType: "heavy" | "medium" | "light" | "none" = "none";
   let shieldBonus = 0;
 
-  for (const item of char.inventory) {
+  for (const item of char.inventory ?? []) {
     if (!item.equipped) continue;
 
-    const itemType = item.definition.type?.toLowerCase() || "";
-    const filterType = item.definition.filterType?.toLowerCase() || "";
+    const def = item.definition;
+    const itemType = def.type?.toLowerCase() || "";
+    const filterType = def.filterType?.toLowerCase() || "";
+    const name = def.name?.toLowerCase() || "";
 
-    // Check for shield
-    if (itemType.includes("shield")) {
-      shieldBonus = item.definition.armorClass ?? 2;
+    // DDB often leaves `type` empty ("Scale Mail", "Hide", some shields): armorTypeId is reliable.
+    const isShield =
+      def.armorTypeId === 4 || itemType.includes("shield") || (filterType === "armor" && name.includes("shield"));
+    if (isShield) {
+      shieldBonus = def.armorClass ?? 2;
       continue;
     }
 
-    // Check for armor
-    if (itemType.includes("armor")) {
-      const acValue = item.definition.armorClass ?? 10;
+    const isArmor = [1, 2, 3].includes(def.armorTypeId ?? 0) || itemType.includes("armor");
+    if (!isArmor) continue;
 
-      if (filterType.includes("heavy") || itemType.includes("heavy")) {
-        baseAc = acValue;
-        armorType = "heavy";
-      } else if (filterType.includes("medium") || itemType.includes("medium")) {
-        baseAc = acValue;
-        armorType = "medium";
-      } else if (filterType.includes("light") || itemType.includes("light")) {
-        baseAc = acValue;
-        armorType = "light";
-      } else {
-        // Default to light armor if type unclear
-        baseAc = acValue;
-        armorType = "light";
-      }
+    baseAc = def.armorClass ?? 10;
+    if (def.armorTypeId === 3 || filterType.includes("heavy") || itemType.includes("heavy")) {
+      armorType = "heavy";
+    } else if (def.armorTypeId === 2 || filterType.includes("medium") || itemType.includes("medium")) {
+      armorType = "medium";
+    } else {
+      armorType = "light"; // also the default when the type is unclear
     }
   }
 
   // Apply DEX modifier based on armor type
   let finalAc = baseAc;
   if (armorType === "none") {
-    // Check for unarmored defense
-    const isBarbarian = char.classes.some(cls => cls.definition.name === "Barbarian");
-    const isMonk = char.classes.some(cls => cls.definition.name === "Monk");
-
-    if (isBarbarian) {
-      finalAc = 10 + dexMod + conMod;
-    } else if (isMonk) {
-      finalAc = 10 + dexMod + wisMod;
-    } else {
-      finalAc = 10 + dexMod;
-    }
+    finalAc = calculateUnarmoredAc(char, dexMod);
   } else if (armorType === "light") {
     finalAc = baseAc + dexMod;
   } else if (armorType === "medium") {
@@ -193,12 +186,35 @@ export function calculateAc(char: DdbCharacter): number {
 
   // Add AC modifiers from features/spells
   const acBonus = sumModifierBonuses(char.modifiers, "armor-class")
-    + sumModifierBonuses(char.modifiers, "armored-armor-class")
-    + sumModifierBonuses(char.modifiers, "unarmored-armor-class");
+    + sumModifierBonuses(char.modifiers, armorType === "none" ? "unarmored-armor-class" : "armored-armor-class");
 
   finalAc += acBonus;
 
   return finalAc;
+}
+
+/**
+ * AC without armor: 10 + DEX + the best "set unarmored-armor-class" modifier. That modifier is
+ * either a fixed amount (natural armor: Lizardfolk 3, Tortle 7) or an ability modifier via
+ * statId (Unarmored Defense: Barbarian CON, Monk WIS). An "ignore unarmored-dex-ac-bonus"
+ * modifier (Tortle) drops the DEX term.
+ */
+function calculateUnarmoredAc(char: DdbCharacter, dexMod: number): number {
+  const mods = Object.values(char.modifiers ?? {}).flatMap((list) => (Array.isArray(list) ? list : []));
+  const setMods = mods.filter((m) => m.type === "set" && m.subType === "unarmored-armor-class");
+  const ignoreDex = mods.some((m) => m.type === "ignore" && m.subType === "unarmored-dex-ac-bonus");
+
+  let extra = 0;
+  if (setMods.length > 0) {
+    extra = Math.max(...setMods.map((m) => m.value ?? (m.statId ? abilityModifier(char, m.statId) : 0)));
+  } else {
+    // Older payloads without the modifier: fall back to the class name.
+    const classes = char.classes ?? [];
+    if (classes.some((c) => c.definition.name === "Barbarian")) extra = abilityModifier(char, 3);
+    else if (classes.some((c) => c.definition.name === "Monk")) extra = abilityModifier(char, 5);
+  }
+
+  return 10 + (ignoreDex ? 0 : dexMod) + extra;
 }
 
 // ---------------------------------------------------------------------------

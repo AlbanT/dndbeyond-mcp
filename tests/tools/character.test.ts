@@ -114,7 +114,7 @@ const mockCharacter: DdbCharacter = {
     feat: [],
     condition: [],
   },
-  baseHitPoints: 42,
+  baseHitPoints: 32, // hit dice rolls only; CON 15 (+2) x level 5 brings max HP to 42
   bonusHitPoints: null,
   overrideHitPoints: null,
   removedHitPoints: 10,
