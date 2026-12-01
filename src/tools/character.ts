@@ -11,8 +11,8 @@ import type {
   DdbRacialTrait,
   DdbInventoryItem,
 } from "../types/character.js";
-import type { DdbCampaign, DdbCampaignCharacter2 } from "../types/api.js";
-import { fuzzyMatch, levenshteinDistance } from "../utils/fuzzy-match.js";
+import { fuzzyMatch } from "../utils/fuzzy-match.js";
+import { getCharacterRoster, matchCharacterByName, type RosterEntry } from "../utils/character-roster.js";
 import { ABILITY_NAMES, ABILITY_SUBTYPE_MAP, calculateAbilityModifier, sumModifierBonuses, computeFinalAbilityScore, computeLevel, calculateMaxHp, calculateCurrentHp, calculateAc, computeSpellSlots, getAllSpells, getUsableSpells } from "../utils/character-calculations.js";
 import { withSubclassSpells } from "../utils/subclass-spells.js";
 
@@ -116,9 +116,7 @@ async function resolveCharacterId(
 ): Promise<number | string> {
   if (params.characterId) return params.characterId;
   if (params.characterName) {
-    const foundId = await findCharacterByName(client, params.characterName);
-    if (!foundId) return `Character "${params.characterName}" not found.`;
-    return foundId;
+    return matchCharacterByName(await getCharacterRoster(client), params.characterName);
   }
   return "Either characterId or characterName must be provided.";
 }
@@ -895,62 +893,6 @@ function formatCharacter(char: DdbCharacter): string {
   return sections.join("\n");
 }
 
-async function findCharacterByName(client: DdbClient, name: string): Promise<number | null> {
-  const campaignsResponse = await client.get<DdbCampaign[]>(
-    ENDPOINTS.campaign.list(),
-    "campaigns",
-    300_000
-  );
-
-  // Fetch characters from each campaign using the new endpoint
-  const allCharacters: Array<{ id: number; name: string }> = [];
-  for (const campaign of campaignsResponse) {
-    const characters = await client.get<DdbCampaignCharacter2[]>(
-      ENDPOINTS.campaign.characters(campaign.id),
-      `campaign:${campaign.id}:characters`,
-      300_000
-    );
-    allCharacters.push(...characters.map((char) => ({
-      id: char.id,
-      name: char.name,
-    })));
-  }
-
-  // 1. Exact match (case-insensitive)
-  const exactMatch = allCharacters.find(
-    (char) => char.name.toLowerCase() === name.toLowerCase()
-  );
-  if (exactMatch) return exactMatch.id;
-
-  // 2. Substring match (case-insensitive)
-  const lowerName = name.toLowerCase();
-  const substringMatches = allCharacters.filter(
-    (char) => char.name.toLowerCase().includes(lowerName)
-  );
-  if (substringMatches.length === 1) return substringMatches[0].id;
-
-  // 3. Fuzzy match via Levenshtein distance — check full names and individual words
-  const fuzzyResults: Array<{ id: number; name: string }> = [];
-  for (const char of allCharacters) {
-    const fullDistance = levenshteinDistance(lowerName, char.name.toLowerCase());
-    if (fullDistance <= 3) {
-      fuzzyResults.push(char);
-      continue;
-    }
-    // Check individual words (e.g., "Throin" matches "Thorin" in "Thorin Ironforge")
-    const words = char.name.split(/\s+/);
-    for (const word of words) {
-      if (levenshteinDistance(lowerName, word.toLowerCase()) <= 3) {
-        fuzzyResults.push(char);
-        break;
-      }
-    }
-  }
-  if (fuzzyResults.length === 1) return fuzzyResults[0].id;
-
-  return null;
-}
-
 export async function getCharacter(
   client: DdbClient,
   params: GetCharacterParams
@@ -987,68 +929,36 @@ export async function getCharacter(
 export async function listCharacters(
   client: DdbClient
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const campaignsResponse = await client.get<DdbCampaign[]>(
-    ENDPOINTS.campaign.list(),
-    "campaigns",
-    300_000
-  );
+  const roster = await getCharacterRoster(client);
 
-  // Fetch characters from each campaign using the characters endpoint
-  const allCharacters: Array<{ id: number; name: string; campaignName: string }> = [];
-  for (const campaign of campaignsResponse) {
-    const characters = await client.get<DdbCampaignCharacter2[]>(
-      ENDPOINTS.campaign.characters(campaign.id),
-      `campaign:${campaign.id}:characters`,
-      300_000
-    );
-    allCharacters.push(...characters.map((char) => ({
-      id: char.id,
-      name: char.name,
-      campaignName: campaign.name,
-    })));
+  if (roster.length === 0) {
+    return { content: [{ type: "text", text: "No characters found." }] };
   }
 
-  if (allCharacters.length === 0) {
-    return {
-      content: [
-        {
-          type: "text",
-          text: "No characters found.",
-        },
-      ],
-    };
-  }
-
-  const characterDetails = await Promise.all(
-    allCharacters.map(async (char) => {
-      const details = await client.get<DdbCharacter>(
-        ENDPOINTS.character.get(char.id),
-        `character:${char.id}`,
-        60_000
-      );
-      return {
-        name: details.name,
-        race: (details.race?.fullName ?? "No race"),
-        classes: formatClasses(details),
-        level: computeLevel(details),
-        campaign: char.campaignName,
-      };
-    })
-  );
-
-  const lines = characterDetails.map(
-    (char) =>
-      `${char.name} - ${char.race} ${char.classes} (Level ${char.level}) - ${char.campaign}`
-  );
+  const lines = await Promise.all(roster.map((entry) => formatRosterLine(client, entry)));
 
   return {
-    content: [
-      {
-        type: "text",
-        text: `Characters:\n${lines.join("\n")}`,
-      },
-    ],
+    content: [{ type: "text", text: `Characters:\n${lines.join("\n")}` }],
   };
+}
+
+/** One list line. The user's own characters come with a summary; others need their sheet. */
+export async function formatRosterLine(client: DdbClient, entry: RosterEntry): Promise<string> {
+  let summary = entry.summary;
+  if (!summary) {
+    const details = await client.get<DdbCharacter>(
+      ENDPOINTS.character.get(entry.id),
+      `character:${entry.id}`,
+      60_000
+    );
+    summary = {
+      level: computeLevel(details),
+      race: details.race?.fullName ?? "No race",
+      classes: formatClasses(details) || "No class",
+    };
+  }
+  const campaign = entry.campaignName ?? "No campaign";
+  return `ID: ${entry.id} | ${entry.name} - ${summary.race} ${summary.classes} (Level ${summary.level}) - ${campaign}`;
 }
 
 // ============================================================================
