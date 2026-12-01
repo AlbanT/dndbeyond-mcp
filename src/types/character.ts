@@ -58,7 +58,14 @@ export interface DdbRace {
 
 export interface DdbClass {
   id: number;
-  definition: { id: number; name: string; canCastSpells?: boolean; spellRules?: DdbSpellRules | null };
+  definition: {
+    id: number;
+    name: string;
+    canCastSpells?: boolean;
+    spellRules?: DdbSpellRules | null;
+    /** 1 = prepares spells (Druid, Cleric, Wizard); null = knows a fixed list (Warlock, Bard). */
+    spellPrepareType?: number | null;
+  };
   subclassDefinition: { id?: number; name: string; canCastSpells?: boolean; classFeatures: DdbClassFeature[] } | null;
   level: number;
   isStartingClass: boolean;

@@ -25,18 +25,37 @@ export function getAllSpells(char: DdbCharacter): DdbSpell[] {
 
 /**
  * Spells the character can cast right now, deduplicated by name: cantrips (DDB never flags
- * those as prepared), prepared and always-prepared spells, and feat spells (e.g. Magic
- * Initiate, which DDB doesn't flag either).
+ * those as prepared), prepared and always-prepared spells, every spell of a known-spells class
+ * (Warlock, Bard, Sorcerer: DDB leaves them unflagged too), and feat spells (e.g. Magic
+ * Initiate, also unflagged).
  */
 export function getUsableSpells(char: DdbCharacter): DdbSpell[] {
-  const featSpells = new Set(char.spells?.feat ?? []);
+  const alwaysUsable = new Set<DdbSpell>(char.spells?.feat ?? []);
+  for (const group of char.classSpells ?? []) {
+    if (!preparesSpells(char, group)) for (const spell of group.spells ?? []) alwaysUsable.add(spell);
+  }
+
   const byName = new Map<string, DdbSpell>();
   for (const spell of getAllSpells(char)) {
     const usable =
-      spell.definition.level === 0 || spell.prepared || spell.alwaysPrepared || featSpells.has(spell);
+      spell.definition.level === 0 || spell.prepared || spell.alwaysPrepared || alwaysUsable.has(spell);
     if (usable && !byName.has(spell.definition.name)) byName.set(spell.definition.name, spell);
   }
   return [...byName.values()];
+}
+
+/**
+ * Whether the class behind a classSpells group prepares its spells. Uses the class's
+ * spellPrepareType; without it, a group with no prepared spell is taken as known spells.
+ */
+function preparesSpells(
+  char: DdbCharacter,
+  group: NonNullable<DdbCharacter["classSpells"]>[number],
+): boolean {
+  const cls = char.classes?.find((c) => c.id === group.characterClassId);
+  const prepareType = cls?.definition.spellPrepareType;
+  if (prepareType !== undefined) return prepareType === 1;
+  return (group.spells ?? []).some((s) => s.prepared || s.alwaysPrepared);
 }
 
 export const ABILITY_NAMES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];

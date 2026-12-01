@@ -60,6 +60,29 @@ describe("getUsableSpells", () => {
     expect(names(getUsableSpells(char))).toEqual(["Faerie Fire"]);
   });
 
+  it("shows every spell of a known-spells class, which DDB leaves unflagged", () => {
+    const char = character({
+      classes: [{ id: 7, definition: { id: 1, name: "Warlock", spellPrepareType: null } }] as any,
+      classSpells: [{ characterClassId: 7, spells: [spell("Toll the Dead", 0), spell("Hex", 1), spell("False Life", 1)] }],
+    });
+    expect(names(getUsableSpells(char))).toEqual(["False Life", "Hex", "Toll the Dead"]);
+  });
+
+  it("shows only prepared spells of a preparing class, even with none prepared", () => {
+    const char = character({
+      classes: [{ id: 7, definition: { id: 1, name: "Wizard", spellPrepareType: 1 } }] as any,
+      classSpells: [{ characterClassId: 7, spells: [spell("Shield", 1), spell("Sleep", 1)] }],
+    });
+    expect(getUsableSpells(char)).toEqual([]);
+  });
+
+  it("treats a group with no prepared spells as known spells when the class type is missing", () => {
+    const char = character({
+      classSpells: [{ characterClassId: 9, spells: [spell("Hex", 1)] }],
+    });
+    expect(names(getUsableSpells(char))).toEqual(["Hex"]);
+  });
+
   it("lists a spell granted twice only once", () => {
     const char = character({
       spells: { race: [], class: [], background: [], item: [], feat: [spell("Starry Wisp", 0)] },
